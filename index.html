@@ -89,6 +89,8 @@
   }
 </style>
 </head>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <body>
 
 <header>
@@ -104,6 +106,9 @@
   <button class="reset" onclick="resetPlan()">Reset to original plan</button>
   <button class="reset" style="background:#1b2631;color:#fff;" onclick="shuffleAllRooms()">🔀 Shuffle All Rooms</button>
   <button class="reset" id="autoBtn" style="background:var(--accent);color:#fff;border-color:var(--accent);" onclick="toggleAutoShuffle()">⚡ Auto-Reshuffle: OFF</button>
+  <button class="reset" onclick="exportImage()">📷 Image</button>
+  <button class="reset" onclick="exportPDF()">📄 PDF</button>
+  <button class="reset" onclick="exportWord()">📝 Word</button>
   <div class="status" id="status">Checking...</div>
 </div>
 
@@ -248,8 +253,16 @@ function studentOptionsHTML(selectedAdm){
   }).join("");
 }
 
-function seatDiv(adm, conflict, refLiteral){
+function seatDiv(adm, conflict, refLiteral, editable){
+  editable = editable===undefined ? true : editable;
   const [name,cls]=students[adm];
+  if(!editable){
+    return `<div class="seat cls-${cls} ${conflict?'conflict':''}">
+      <div class="adm">${adm}</div>
+      <div style="font-size:11px;font-weight:600;line-height:1.2">${name}</div>
+      <div style="font-size:9px;margin-top:3px;opacity:.75;">${cls}</div>
+    </div>`;
+  }
   return `<div class="seat cls-${cls} ${conflict?'conflict':''}">
     <div class="adm">${adm}</div>
     <div style="font-size:11px;font-weight:600;line-height:1.2">${name}</div>
@@ -259,25 +272,24 @@ function seatDiv(adm, conflict, refLiteral){
   </div>`;
 }
 
-function renderRoom(rm){
-  const main = document.getElementById("main");
+function buildRoomHTML(rm, editable){
   if(rm==="room1"){
     const bad = room1Conflicts();
     let html = `<div class="room-title">Room 1 — 28 seats, individual desks, 4 rows × 7 columns
-        <button class="reset" style="margin-left:12px;" onclick="shuffleCurrentRoom()">🔀 Shuffle this room</button></div>
-      <div class="room-note">Front of room (board) is above row 1. Only left/right same-class adjacency is treated as a conflict — sitting directly front/back of a same-class student is allowed. Pick any seat's dropdown to swap, or hit shuffle for a fresh random layout.</div>
+        ${editable?'<button class="reset" style="margin-left:12px;" onclick="shuffleCurrentRoom()">🔀 Shuffle this room</button>':''}</div>
+      <div class="room-note">Front of room (board) is above row 1. Only left/right same-class adjacency is treated as a conflict — sitting directly front/back of a same-class student is allowed.${editable?' Pick any seat\'s dropdown to swap, or hit shuffle for a fresh random layout.':''}</div>
       <div class="front-label">FRONT OF ROOM (BOARD)</div>
       <div class="grid1">`;
     for(let r=0;r<room1Plan.length;r++){
       for(let c=0;c<room1Plan[r].length;c++){
         const adm = state.room1[r][c];
         const conflict = bad.has(r+"-"+c);
-        html += seatDiv(adm, conflict, `{room:'room1',r:${r},c:${c}}`);
+        html += seatDiv(adm, conflict, `{room:'room1',r:${r},c:${c}}`, editable);
       }
     }
     html += `</div><div class="back-label">BACK OF ROOM</div>`;
     html += legendHTML();
-    main.innerHTML = html;
+    return html;
   } else {
     const plan = rm==="room2"?state.room2:state.room3;
     const rows = rm==="room2"?room2Rows:room3Rows;
@@ -285,8 +297,8 @@ function renderRoom(rm){
     const seatsPerDesk = rm==="room2"?4:3;
     const label = rm==="room2" ? "Room 2 — 32 seats, 8 desks (4 students/desk)" : "Room 3 — 27 seats, 9 desks (3 students/desk)";
     let html = `<div class="room-title">${label}
-        <button class="reset" style="margin-left:12px;" onclick="shuffleCurrentRoom()">🔀 Shuffle this room</button></div>
-      <div class="room-note">Front of room (board) is above row 1. Each box below is one shared desk. With only 3 classes and ${seatsPerDesk} seats/desk, some same-class pairing per desk is mathematically unavoidable — those seats are outlined red. Shuffle finds the layout with the fewest such pairs it can.</div>
+        ${editable?'<button class="reset" style="margin-left:12px;" onclick="shuffleCurrentRoom()">🔀 Shuffle this room</button>':''}</div>
+      <div class="room-note">Front of room (board) is above row 1. Each box below is one shared desk. With only 3 classes and ${seatsPerDesk} seats/desk, some same-class pairing per desk is mathematically unavoidable — those seats are outlined red.${editable?' Shuffle finds the layout with the fewest such pairs it can.':''}</div>
       <div class="front-label">FRONT OF ROOM (BOARD) &nbsp;|&nbsp; WINDOW SIDE (left) → DOOR SIDE (right)</div>
       <div class="desks">`;
     rows.forEach(rowDesks=>{
@@ -295,7 +307,7 @@ function renderRoom(rm){
         html += `<div class="desk"><div class="desk-label">${d}</div><div class="desk-seats">`;
         plan[d].forEach((adm,i)=>{
           const conflict = !!bad[d+"-"+i];
-          html += seatDiv(adm, conflict, `{room:'${rm}',d:'${d}',i:${i}}`);
+          html += seatDiv(adm, conflict, `{room:'${rm}',d:'${d}',i:${i}}`, editable);
         });
         html += `</div></div>`;
       });
@@ -303,8 +315,12 @@ function renderRoom(rm){
     });
     html += `</div><div class="back-label">BACK OF ROOM</div>`;
     html += legendHTML();
-    main.innerHTML = html;
+    return html;
   }
+}
+
+function renderRoom(rm){
+  document.getElementById("main").innerHTML = buildRoomHTML(rm, true);
 }
 
 function legendHTML(){
@@ -419,6 +435,94 @@ function toggleAutoShuffle(){
 
 renderRoom(currentRoom);
 updateStatus();
+
+/* ---------- EXPORT (image / PDF / Word) ---------- */
+function roomLabel(rm){
+  return rm==="room1"?"Room 1":rm==="room2"?"Room 2":"Room 3";
+}
+
+function buildExportContainer(rm){
+  const wrap = document.createElement("div");
+  wrap.style.position="fixed";
+  wrap.style.left="-9999px";
+  wrap.style.top="0";
+  wrap.style.width="1300px";
+  wrap.style.background="#f6f4ee";
+  wrap.style.padding="24px";
+  wrap.style.fontFamily = "Iowan Old Style, Georgia, serif";
+  wrap.innerHTML = `
+    <div style="background:#1b2631;color:#fff;padding:18px 20px;border-radius:4px;margin-bottom:16px;">
+      <div style="font-size:20px;font-weight:700;letter-spacing:.03em;">DARUSSALAM ACADEMY VELLIYODE</div>
+      <div style="font-size:12px;opacity:.8;font-family:Helvetica,Arial,sans-serif;">Mid Term Examination — ${roomLabel(rm)} Seating Plan</div>
+    </div>
+    ${buildRoomHTML(rm, false)}
+  `;
+  document.body.appendChild(wrap);
+  return wrap;
+}
+
+function withExportCanvas(callback){
+  const rm = currentRoom;
+  const el = buildExportContainer(rm);
+  html2canvas(el, {scale:2, backgroundColor:"#f6f4ee"}).then(canvas=>{
+    document.body.removeChild(el);
+    callback(canvas, rm);
+  }).catch(err=>{
+    document.body.removeChild(el);
+    alert("Export failed: "+err.message);
+  });
+}
+
+function exportImage(){
+  withExportCanvas((canvas, rm)=>{
+    const link = document.createElement("a");
+    link.download = `Darussalam_${roomLabel(rm).replace(" ","_")}_Seating.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  });
+}
+
+function exportPDF(){
+  withExportCanvas((canvas, rm)=>{
+    const { jsPDF } = window.jspdf;
+    const imgData = canvas.toDataURL("image/png");
+    const pdf = new jsPDF({ orientation:"landscape", unit:"pt", format:[canvas.width/2, canvas.height/2] });
+    pdf.addImage(imgData, "PNG", 0, 0, canvas.width/2, canvas.height/2);
+    pdf.save(`Darussalam_${roomLabel(rm).replace(" ","_")}_Seating.pdf`);
+  });
+}
+
+function exportWord(){
+  const rm = currentRoom;
+  const plan = rm==="room1" ? state.room1.flat() :
+               rm==="room2" ? Object.values(state.room2).flat() :
+               Object.values(state.room3).flat();
+  let rows = "";
+  plan.forEach(adm=>{
+    const [name,cls]=students[adm];
+    rows += `<tr><td style="border:1px solid #999;padding:6px;">${adm}</td><td style="border:1px solid #999;padding:6px;">${name}</td><td style="border:1px solid #999;padding:6px;">${cls}</td></tr>`;
+  });
+  const html = `
+    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head><meta charset="utf-8"><title>${roomLabel(rm)} Seating</title></head>
+    <body>
+      <h2>DARUSSALAM ACADEMY VELLIYODE</h2>
+      <h3>Mid Term Examination — ${roomLabel(rm)} Seating Plan</h3>
+      <table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:12pt;">
+        <tr style="background:#1b2631;color:#fff;">
+          <th style="border:1px solid #999;padding:6px;">Admission No</th>
+          <th style="border:1px solid #999;padding:6px;">Name</th>
+          <th style="border:1px solid #999;padding:6px;">Class</th>
+        </tr>
+        ${rows}
+      </table>
+    </body></html>`;
+  const blob = new Blob(['\ufeff', html], { type: "application/msword" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `Darussalam_${roomLabel(rm).replace(" ","_")}_Seating.doc`;
+  link.click();
+}
 </script>
 </body>
 </html>
