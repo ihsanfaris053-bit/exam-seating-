@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Darussalam Academy Velliyode — Seating Editor</title>
+<style>
+  :root{
+    --ink:#1b2631;
+    --paper:#f6f4ee;
+    --line:#c9c2b2;
+    --s1:#AED6F1; --s1-ink:#1a4a66;
+    --s2:#A9DFBF; --s2-ink:#1e5c37;
+    --s3:#F9E79F; --s3-ink:#7a5c00;
+    --bad:#e74c3c;
+    --accent:#b23a2e;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family: "Iowan Old Style","Georgia",serif;
+  }
+  header{
+    background:var(--ink); color:#fff; padding:20px 24px;
+    display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  }
+  header h1{ font-size:20px; margin:0; letter-spacing:.03em; font-weight:700;}
+  header .sub{ font-family:"Helvetica Neue",Arial,sans-serif; font-size:12px; opacity:.75;}
+  .toolbar{
+    display:flex; gap:10px; align-items:center; padding:14px 24px; background:#fff;
+    border-bottom:1px solid var(--line); flex-wrap:wrap; font-family:"Helvetica Neue",Arial,sans-serif;
+  }
+  .tabs{ display:flex; gap:6px; }
+  .tab{
+    padding:8px 16px; border:1px solid var(--ink); background:#fff; color:var(--ink);
+    cursor:pointer; font-size:13px; font-weight:600; border-radius:3px;
+  }
+  .tab.active{ background:var(--ink); color:#fff; }
+  .status{
+    margin-left:auto; font-size:13px; padding:7px 14px; border-radius:3px; font-weight:600;
+  }
+  .status.ok{ background:#dff3e3; color:#1e5c37; border:1px solid #9fd6ac; }
+  .status.bad{ background:#fbe1de; color:var(--accent); border:1px solid #f0a89f; }
+  button.reset{
+    font-size:12px; padding:7px 12px; background:#fff; border:1px solid var(--ink);
+    border-radius:3px; cursor:pointer; font-family:inherit;
+  }
+  button.reset:hover{ background:#eee; }
+  main{ padding:22px 24px 60px; }
+  .room-title{ font-size:15px; font-weight:700; margin:4px 0 2px; font-family:"Helvetica Neue",Arial,sans-serif;}
+  .room-note{ font-size:12px; color:#555; margin-bottom:16px; font-family:"Helvetica Neue",Arial,sans-serif;}
+  .front-label, .back-label{
+    text-align:center; font-family:"Helvetica Neue",Arial,sans-serif; font-size:11px;
+    letter-spacing:.12em; color:#777; margin:6px 0;
+  }
+
+  /* ROOM 1 grid */
+  .grid1{ display:grid; grid-template-columns:repeat(7,1fr); gap:8px; max-width:980px; }
+  .seat{
+    border-radius:4px; padding:8px 6px 6px; text-align:center; position:relative;
+    border:2px solid rgba(0,0,0,.25); min-height:74px; display:flex; flex-direction:column; justify-content:center;
+  }
+  .seat.conflict{ border:3px solid var(--bad); box-shadow:0 0 0 2px rgba(231,76,60,.25) inset;}
+  .seat .adm{ font-weight:700; font-size:15px; }
+  .seat select{
+    width:100%; font-family:"Helvetica Neue",Arial,sans-serif; font-size:10.5px; margin-top:4px;
+    border:none; background:rgba(255,255,255,.55); border-radius:2px; padding:2px; cursor:pointer;
+  }
+  .cls-S1{ background:var(--s1); color:var(--s1-ink); }
+  .cls-S2{ background:var(--s2); color:var(--s2-ink); }
+  .cls-S3{ background:var(--s3); color:var(--s3-ink); }
+
+  /* ROOM 2 / 3 desks */
+  .desks{ display:flex; flex-direction:column; gap:14px; max-width:1100px; }
+  .desk-row{ display:flex; gap:26px; flex-wrap:wrap; }
+  .desk{
+    border:1px solid var(--line); border-radius:6px; padding:8px; background:#fff;
+  }
+  .desk-label{ font-family:"Helvetica Neue",Arial,sans-serif; font-size:11px; font-weight:700; margin-bottom:6px; color:#555;}
+  .desk-seats{ display:flex; gap:6px; }
+  .desk .seat{ min-width:118px; min-height:70px; }
+
+  .legend{
+    display:flex; gap:18px; align-items:center; margin-top:26px;
+    font-family:"Helvetica Neue",Arial,sans-serif; font-size:12px;
+  }
+  .swatch{ width:14px; height:14px; border-radius:3px; display:inline-block; margin-right:6px; vertical-align:-2px; border:1px solid rgba(0,0,0,.25);}
+  .hint{
+    font-family:"Helvetica Neue",Arial,sans-serif; font-size:11.5px; color:#666; margin-top:4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>DARUSSALAM ACADEMY VELLIYODE</h1>
+    <div class="sub">Mid Term Examination — Interactive Seating Editor</div>
+  </div>
+  <div class="sub">Pick a different student from any seat's dropdown to reshuffle instantly</div>
+</header>
+
+<div class="toolbar">
+  <div class="tabs" id="tabs"></div>
+  <button class="reset" onclick="resetPlan()">Reset to original plan</button>
+  <button class="reset" style="background:#1b2631;color:#fff;" onclick="shuffleAllRooms()">🔀 Shuffle All Rooms</button>
+  <button class="reset" id="autoBtn" style="background:var(--accent);color:#fff;border-color:var(--accent);" onclick="toggleAutoShuffle()">⚡ Auto-Reshuffle: OFF</button>
+  <div class="status" id="status">Checking...</div>
+</div>
+
+<main id="main"></main>
+
+<script>
+/* ---------- STUDENT DATA (admission no, name, class) ---------- */
+const students = {
+"63":["MISHAB NK","S1"], "66":["MUHAMMED RAYYAN PV","S1"], "67":["MUHAMMAD AJWAD","S1"], "68":["FOUZAN BIN FAIZAL","S1"],
+"69":["RAZIN RAHMAN","S1"], "70":["MUHAMMED MIHRAN B. ABDUL JALEEL","S1"], "71":["MUHAMMED RAYYAN","S1"], "72":["MOHAMMED ADNAN MV","S1"],
+"73":["MUHAMMED SHAN K","S1"], "74":["UMAR ABDULLAH PP","S1"], "75":["MUHAMMED BASMAL","S1"], "76":["MUHAMMAD HANAN M","S1"],
+"77":["MUHAMMED MIHRAN","S1"], "79":["SAYYID AFLAH UK","S1"], "80":["SAHAL MUHAMMED","S1"], "81":["MUHAMMED ZAHRAN","S1"],
+"82":["MUHAMMED ZAYAN K","S1"], "86":["MUNSIF USMAN","S1"], "87":["MUHAMMED SAMEEL CV","S1"], "88":["RIYAN SHIBIN","S1"],
+"90":["MUHAMMED HANAN","S1"], "91":["SHAHADIN SHAN","S1"], "92":["RASHEED MON","S1"], "93":["MUHAMMED K","S1"],
+"94":["NAZAL NOUSHAD","S1"], "95":["MUHAMMED FAAZ","S1"],
+"33":["MUHAMMAD ABDULLAH HAZIM","S2"], "35":["MUHAMMAD HAMID VK","S2"], "36":["MUHAMMED ABAN VP","S2"], "37":["BILAL IBNU MUHAMMAD RAFEEK","S2"],
+"38":["MUHAMMED ALI","S2"], "39":["MUHAMMED RABEEH","S2"], "40":["MUHAMMED MIZHAB","S2"], "41":["HANAN ABDULLA","S2"],
+"42":["ALI INSAF K","S2"], "43":["MUHAMMED M K","S2"], "44":["MUHAMMED NAFIH K","S2"], "45":["MUHAMMED NADEEM NP","S2"],
+"46":["AHAMMED ZAYID","S2"], "47":["MUHAMMED BIN NAVAS","S2"], "48":["HAMDAN SOOPPY MOOSSA","S2"], "49":["MOHAMMED NABHAN P","S2"],
+"50":["MUHAMMED RIZWAN AP","S2"], "51":["RAYAN IZAZ","S2"], "52":["MUHAMMED RAZEEN T","S2"], "53":["MUHAMMED SAHAL MK","S2"],
+"54":["ASHMIL SHA. M","S2"], "55":["MUHAMMED NAHIYAN MM","S2"], "56":["ALFID NK","S2"], "57":["MUHAMMAD SAFVAN KTK","S2"],
+"58":["MUHAMMAD RASEEL","S2"], "59":["AMAAN MUHAMMED BK","S2"], "60":["MUHAMMED RABEEH PP","S2"], "61":["MUHAMMED ANUN RAAZI","S2"],
+"62":["ZAMIL ABDULLAH","S2"], "64":["MISHAB MK","S2"], "16":["ASLAM HAMMADHI","S2"], "18":["ABDUL ADHILU","S2"], "98":["MUHAMMED C","S2"],
+"2":["SABAHAT ABDULLA","S3"], "3":["MUHAMMED AHLAM K","S3"], "4":["MUHAMMED ADAM TK","S3"], "5":["MUHAMMED MUHNIS","S3"],
+"7":["MUHAMMED MUFEED","S3"], "8":["HYDER ALI","S3"], "9":["MUHAMMED FAISAN","S3"], "10":["ABDULLA MP","S3"],
+"11":["HANAN FADI","S3"], "12":["MUHAMMED SHAFI PP","S3"], "13":["AYAN ABDULLA","S3"], "19":["MUHAMMED FARHAN K","S3"],
+"20":["MUHAMMED ADHIL A","S3"], "21":["MUHAMMED RABEEH NK","S3"], "22":["HISHAM LATHEEF C","S3"], "23":["AASHIR KHAN","S3"],
+"24":["MUHMMED SWALIH M","S3"], "25":["SALMANUL FARIS P","S3"], "26":["MUHAMMED AFNAN KK","S3"], "27":["MUHAMMED RABEEH NM","S3"],
+"28":["MUHAMMED NAFIH U","S3"], "29":["MOHAMMED NISHAN","S3"], "30":["MUHAMMED HANEEN EK","S3"], "31":["MUAHAMMED RAZAN","S3"],
+"32":["SEYYID SAVAD SAGHAF","S3"], "65":["AL SABITH","S3"], "96":["NIDAN","S3"], "97":["ABDHAN","S3"]
+};
+
+/* ---------- ROOM LAYOUTS ---------- */
+// Room1: 4 rows x 7 cols, individual seats. adjacency = orthogonal neighbors.
+const room1Plan = [
+ ["43","12","44","13","45","74","46"],
+ ["19","47","20","48","75","49","21"],
+ ["50","22","51","76","52","23","77"],
+ ["79","53","24","54","80","55","25"]
+];
+
+// Room2: 8 desks (D1-D8), 4 seats each, laid out 2 per row (window,door)
+const room2Plan = {
+ D1:["81","56","26","82"], D2:["86","57","27","87"],
+ D3:["88","58","28","90"], D4:["59","91","29","60"],
+ D5:["61","92","30","62"], D6:["64","93","31","16"],
+ D7:["32","94","18","65"], D8:["96","95","98","97"]
+};
+const room2Rows = [["D1","D2"],["D3","D4"],["D5","D6"],["D7","D8"]];
+
+// Room3: 9 desks (D1-D9), 3 seats each, laid out 3 per row (window,center,door)
+const room3Plan = {
+ D1:["63","33","2"], D2:["66","35","3"], D3:["67","36","4"],
+ D4:["37","5","68"], D5:["38","7","69"], D6:["39","8","70"],
+ D7:["9","71","40"], D8:["10","72","41"], D9:["11","73","42"]
+};
+const room3Rows = [["D1","D2","D3"],["D4","D5","D6"],["D7","D8","D9"]];
+
+/* ---------- STATE ---------- */
+let state = { room1: room1Plan.map(r=>r.slice()), room2: {}, room3: {} };
+function deepInit(){
+  state.room1 = room1Plan.map(r=>r.slice());
+  state.room2 = {}; Object.keys(room2Plan).forEach(k=>state.room2[k]=room2Plan[k].slice());
+  state.room3 = {}; Object.keys(room3Plan).forEach(k=>state.room3[k]=room3Plan[k].slice());
+}
+deepInit();
+
+let currentRoom = "room1";
+
+/* ---------- ALL SEAT LOCATIONS (for dropdown + finding/swapping) ---------- */
+function allSeatRefs(){
+  const refs = [];
+  for(let r=0;r<state.room1.length;r++) for(let c=0;c<state.room1[r].length;c++)
+    refs.push({room:"room1", r, c});
+  for(const d in state.room2) for(let i=0;i<4;i++) refs.push({room:"room2", d, i});
+  for(const d in state.room3) for(let i=0;i<3;i++) refs.push({room:"room3", d, i});
+  return refs;
+}
+function getAdm(ref){
+  if(ref.room==="room1") return state.room1[ref.r][ref.c];
+  if(ref.room==="room2") return state.room2[ref.d][ref.i];
+  return state.room3[ref.d][ref.i];
+}
+function setAdm(ref, adm){
+  if(ref.room==="room1") state.room1[ref.r][ref.c]=adm;
+  else if(ref.room==="room2") state.room2[ref.d][ref.i]=adm;
+  else state.room3[ref.d][ref.i]=adm;
+}
+function findRef(adm){
+  return allSeatRefs().find(ref=>getAdm(ref)===adm);
+}
+function swapByAdm(admA, targetRef){
+  const refA = findRef(admA);
+  const admB = getAdm(targetRef);
+  setAdm(targetRef, admA);
+  setAdm(refA, admB);
+  renderRoom(currentRoom);
+  updateStatus();
+}
+
+/* ---------- CONFLICT DETECTION ---------- */
+function room1Conflicts(g){
+  g = g || state.room1;
+  const bad = new Set();
+  for(let r=0;r<g.length;r++){
+    for(let c=0;c<g[r].length;c++){
+      const cls = students[g[r][c]][1];
+      if(c+1<g[r].length && students[g[r][c+1]][1]===cls){ bad.add(r+"-"+c); bad.add(r+"-"+(c+1)); }
+      // front/back (vertical) adjacency is NOT compulsory to avoid — only left/right matters now
+    }
+  }
+  return bad;
+}
+function deskConflicts(plan){
+  const bad = {};
+  for(const d in plan){
+    const seats = plan[d];
+    const classes = seats.map(a=>students[a][1]);
+    seats.forEach((a,i)=>{
+      const dupes = classes.filter(c=>c===classes[i]).length;
+      if(dupes>1) bad[d+"-"+i]=true;
+    });
+  }
+  return bad;
+}
+
+/* ---------- RENDER ---------- */
+const tabsEl = document.getElementById("tabs");
+["room1","room2","room3"].forEach(rm=>{
+  const b=document.createElement("div");
+  b.className="tab"+(rm===currentRoom?" active":"");
+  b.textContent = rm==="room1"?"Room 1":rm==="room2"?"Room 2":"Room 3";
+  b.onclick=()=>{ currentRoom=rm; document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active")); b.classList.add("active"); renderRoom(rm); updateStatus(); };
+  tabsEl.appendChild(b);
+});
+
+function studentOptionsHTML(selectedAdm){
+  const admList = Object.keys(students).sort((a,b)=>+a-+b);
+  return admList.map(a=>{
+    const [name,cls]=students[a];
+    return `<option value="${a}" ${a===selectedAdm?"selected":""}>${a} — ${name} (${cls})</option>`;
+  }).join("");
+}
+
+function seatDiv(adm, conflict, refLiteral){
+  const [name,cls]=students[adm];
+  return `<div class="seat cls-${cls} ${conflict?'conflict':''}">
+    <div class="adm">${adm}</div>
+    <div style="font-size:11px;font-weight:600;line-height:1.2">${name}</div>
+    <select onchange="swapByAdm(this.value, ${refLiteral})">
+      ${studentOptionsHTML(adm)}
+    </select>
+  </div>`;
+}
+
+function renderRoom(rm){
+  const main = document.getElementById("main");
+  if(rm==="room1"){
+    const bad = room1Conflicts();
+    let html = `<div class="room-title">Room 1 — 28 seats, individual desks, 4 rows × 7 columns
+        <button class="reset" style="margin-left:12px;" onclick="shuffleCurrentRoom()">🔀 Shuffle this room</button></div>
+      <div class="room-note">Front of room (board) is above row 1. Only left/right same-class adjacency is treated as a conflict — sitting directly front/back of a same-class student is allowed. Pick any seat's dropdown to swap, or hit shuffle for a fresh random layout.</div>
+      <div class="front-label">FRONT OF ROOM (BOARD)</div>
+      <div class="grid1">`;
+    for(let r=0;r<room1Plan.length;r++){
+      for(let c=0;c<room1Plan[r].length;c++){
+        const adm = state.room1[r][c];
+        const conflict = bad.has(r+"-"+c);
+        html += seatDiv(adm, conflict, `{room:'room1',r:${r},c:${c}}`);
+      }
+    }
+    html += `</div><div class="back-label">BACK OF ROOM</div>`;
+    html += legendHTML();
+    main.innerHTML = html;
+  } else {
+    const plan = rm==="room2"?state.room2:state.room3;
+    const rows = rm==="room2"?room2Rows:room3Rows;
+    const bad = deskConflicts(plan);
+    const seatsPerDesk = rm==="room2"?4:3;
+    const label = rm==="room2" ? "Room 2 — 32 seats, 8 desks (4 students/desk)" : "Room 3 — 27 seats, 9 desks (3 students/desk)";
+    let html = `<div class="room-title">${label}
+        <button class="reset" style="margin-left:12px;" onclick="shuffleCurrentRoom()">🔀 Shuffle this room</button></div>
+      <div class="room-note">Front of room (board) is above row 1. Each box below is one shared desk. With only 3 classes and ${seatsPerDesk} seats/desk, some same-class pairing per desk is mathematically unavoidable — those seats are outlined red. Shuffle finds the layout with the fewest such pairs it can.</div>
+      <div class="front-label">FRONT OF ROOM (BOARD) &nbsp;|&nbsp; WINDOW SIDE (left) → DOOR SIDE (right)</div>
+      <div class="desks">`;
+    rows.forEach(rowDesks=>{
+      html += `<div class="desk-row">`;
+      rowDesks.forEach(d=>{
+        html += `<div class="desk"><div class="desk-label">${d}</div><div class="desk-seats">`;
+        plan[d].forEach((adm,i)=>{
+          const conflict = !!bad[d+"-"+i];
+          html += seatDiv(adm, conflict, `{room:'${rm}',d:'${d}',i:${i}}`);
+        });
+        html += `</div></div>`;
+      });
+      html += `</div>`;
+    });
+    html += `</div><div class="back-label">BACK OF ROOM</div>`;
+    html += legendHTML();
+    main.innerHTML = html;
+  }
+}
+
+function legendHTML(){
+  return `<div class="legend">
+    <span><span class="swatch" style="background:var(--s1)"></span>S1</span>
+    <span><span class="swatch" style="background:var(--s2)"></span>S2</span>
+    <span><span class="swatch" style="background:var(--s3)"></span>S3</span>
+    <span style="margin-left:10px;color:#999">Red outline = same-class conflict</span>
+  </div>
+  <div class="hint">Tip: choosing a student from a dropdown swaps them with whoever is currently in that seat — every seat always stays filled.</div>`;
+}
+
+function updateStatus(){
+  const c1 = room1Conflicts().size/1;
+  const c2 = Object.keys(deskConflicts(state.room2)).length;
+  const c3 = Object.keys(deskConflicts(state.room3)).length;
+  const total = (c1) + c2 + c3;
+  const el = document.getElementById("status");
+  if(total===0){ el.className="status ok"; el.textContent="No conflicts across all 3 rooms ✓"; }
+  else { el.className="status bad"; el.textContent=`${total} conflict seat(s) across all rooms — check red outlines`; }
+}
+
+function resetPlan(){
+  deepInit();
+  renderRoom(currentRoom);
+  updateStatus();
+}
+
+/* ---------- SHUFFLE GENERATOR ---------- */
+function shuffleArr(a){
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+}
+
+function shuffleRoom1(){
+  const admList = [];
+  state.room1.forEach(row=>row.forEach(a=>admList.push(a)));
+  let best=null, bestCount=Infinity;
+  for(let t=0;t<500;t++){
+    shuffleArr(admList);
+    const grid=[];
+    let idx=0;
+    for(let r=0;r<room1Plan.length;r++){ grid.push(admList.slice(idx, idx+room1Plan[r].length)); idx+=room1Plan[r].length; }
+    const cnt = room1Conflicts(grid).size;
+    if(cnt<bestCount){ bestCount=cnt; best=grid.map(r=>r.slice()); if(cnt===0) break; }
+  }
+  state.room1 = best;
+  return bestCount;
+}
+
+function shuffleDeskRoom(roomKey, seatsPerDesk){
+  const plan = roomKey==="room2" ? state.room2 : state.room3;
+  const deskKeys = Object.keys(plan);
+  const admList = [];
+  deskKeys.forEach(d=>plan[d].forEach(a=>admList.push(a)));
+  let best=null, bestCount=Infinity;
+  for(let t=0;t<500;t++){
+    shuffleArr(admList);
+    const testPlan={};
+    let idx=0;
+    deskKeys.forEach(d=>{ testPlan[d]=admList.slice(idx, idx+seatsPerDesk); idx+=seatsPerDesk; });
+    const cnt = Object.keys(deskConflicts(testPlan)).length;
+    if(cnt<bestCount){ bestCount=cnt; best=testPlan; if(cnt===0) break; }
+  }
+  if(roomKey==="room2") state.room2=best; else state.room3=best;
+  return bestCount;
+}
+
+function shuffleCurrentRoom(){
+  if(currentRoom==="room1") shuffleRoom1();
+  else shuffleDeskRoom(currentRoom, currentRoom==="room2"?4:3);
+  renderRoom(currentRoom);
+  updateStatus();
+}
+
+function shuffleAllRooms(){
+  shuffleRoom1();
+  shuffleDeskRoom("room2",4);
+  shuffleDeskRoom("room3",3);
+  renderRoom(currentRoom);
+  updateStatus();
+}
+
+/* ---------- AUTO-RESHUFFLE (runs instantly & repeatedly until optimal, or stopped) ---------- */
+let autoTimer = null;
+function room2TheoreticalMin(){
+  // with only 3 classes and 4 seats/desk, at least 1 forced pair (2 flagged seats) per desk is unavoidable
+  return Object.keys(state.room2).length * 2;
+}
+function toggleAutoShuffle(){
+  const btn = document.getElementById("autoBtn");
+  if(autoTimer){
+    clearInterval(autoTimer); autoTimer=null;
+    btn.textContent = "⚡ Auto-Reshuffle: OFF";
+    return;
+  }
+  btn.textContent = "⚡ Auto-Reshuffle: ON — searching...";
+  const room2Min = room2TheoreticalMin();
+  autoTimer = setInterval(()=>{
+    shuffleAllRooms();
+    const c1 = room1Conflicts().size;
+    const c2 = Object.keys(deskConflicts(state.room2)).length;
+    const c3real = Object.keys(deskConflicts(state.room3)).length;
+    if(c1===0 && c3real===0 && c2<=room2Min){
+      clearInterval(autoTimer); autoTimer=null;
+      btn.textContent = "⚡ Auto-Reshuffle: OFF — best arrangement found ✓";
+    }
+  }, 250);
+}
+
+renderRoom(currentRoom);
+updateStatus();
+</script>
+</body>
+</html>
